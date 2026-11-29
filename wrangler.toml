@@ -29,8 +29,8 @@ enabled = true
 # Both come from the Access application for this domain (Zero Trust > Access > Applications). Until they
 # are filled in, every /api route answers 503 (it fails closed). Never set ACCESS_JWKS here: it is for tests only.
 [vars]
-ACCESS_TEAM_DOMAIN = ""
-ACCESS_AUD = ""
+ACCESS_TEAM_DOMAIN = "empty-leaf-3a23.cloudflareaccess.com"
+ACCESS_AUD = "6bd186a09c5ef568a439503d6c9da92eb441fe0b26b304366d1dabbf3b0cdd5b"
 
 # PR previews (`wrangler preview`, see CLAUDE.md "Previews"). Own storage: the preview never gets the
 # production namespace, so a preview can't read or change real data. Keep this block identical to the
