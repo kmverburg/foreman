@@ -10,9 +10,10 @@ app to monitor the software factory: version 1 shows the factory's Claude usage 
 
 ## Usage data
 - The factory pushes records to `POST /api/usage` (one object or a list, max 1 MB / 1000 records, all-or-nothing validation). It is the only `/api/` route outside Cloudflare Access: it needs `Authorization: Bearer <FOREMAN_INGEST_SECRET>` (Worker secret; 401 on a wrong/missing one, 503 if unset). Tests and `npm run dev` use the dummy secret `test-ingest-secret` (`scripts/keys.js`).
+- The public Access exception for `/api/usage` also covers everything below it (Cloudflare applies rules by root path), so no other route may live under that prefix. The Worker answers 404 to every `/api/usage/...` path before any other handling.
 - Stored in D1 (binding `DB`, table `usage`, schema in `migrations/0001_usage.sql`; the Worker also runs it on first use). One row per run and agent; the key is `(run_url, agent)`, so resending a record replaces it instead of counting twice.
 - Record fields: `agent`, `run_url`, `time` (ISO) are required. Optional: `ticket` (e.g. KV-96, linked to Linear), `repo`, `outcome`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `turns`, `duration_ms`, `model`, `cost_usd` (API-equivalent estimate), `plan_session_pct`, `plan_week_pct` (0-100, plan limits; the latest ones are shown). Wasted work = outcome `failed`/`failure`/`error`/`timeout`/`cancelled` (failed runs) or `no_change`/`no_changes`/`nothing_changed`/`unchanged` (rounds that changed nothing).
-- `GET /api/usage/summary` (Access login) returns the numbers for the page, computed by `summarize()` in `src/usage.js`. Weeks run Monday to Sunday, UTC. Tokens = input + output + cache read + cache write.
+- `GET /api/summary` (Access login) returns the numbers for the page, computed by `summarize()` in `src/usage.js`. Weeks run Monday to Sunday, UTC. Tokens = input + output + cache read + cache write.
 - Sample data locally: `npm run dev`, then `node scripts/sample.js` (8 weeks of records; safe to run twice).
 
 ## Commands
