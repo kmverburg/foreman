@@ -1,5 +1,7 @@
 // foreman: serves the page (static assets) and a small JSON API backed by KV.
 import { checkAccess } from './access.js';
+import { parseRecord, summarize } from './usage.js';
+import schema from '../migrations/0001_usage.sql';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
@@ -11,6 +13,8 @@ const log = (level, message, route, status, extra = {}) =>
 
 const MAX_REPORT = 4096;
 const MAX_ITEMS = 200;
+const MAX_INGEST = 1024 * 1024; // 1 MB
+const MAX_RECORDS = 1000;
 const cut = (v, n) => (typeof v === 'string' ? v.slice(0, n) : undefined);
 
 // POST /api/log: a browser error ({message, stack, path, version}), logged as an error with source "client".
@@ -51,7 +55,59 @@ async function items(req, env, route) {
   return json({ error: 'not found' }, 404);
 }
 
+// Constant-time string compare.
+async function same(a, b) {
+  const h = (s) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
+  const [x, y] = (await Promise.all([h(a), h(b)])).map((d) => new Uint8Array(d));
+  let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i];
+  return d === 0;
+}
+
+// The schema is created on first use, so a fresh (or preview) database works without a separate migration step.
+let ready;
+const db = (env) => (ready ||= env.DB.exec(schema.split('\n').filter((l) => l.trim() && !l.startsWith('--')).join('\n')).catch((e) => { ready = null; throw e; })).then(() => env.DB);
+
+// POST /api/usage: usage records from the factory (one object or a list). The only route outside Cloudflare Access:
+// it needs the bearer token FOREMAN_INGEST_SECRET instead. All records are checked before any is stored.
+async function ingest(req, env, route) {
+  if (!env.FOREMAN_INGEST_SECRET) { log('error', 'FOREMAN_INGEST_SECRET is not set', route, 503); return new Response('Service unavailable', { status: 503 }); }
+  const m = /^Bearer (.+)$/.exec(req.headers.get('Authorization') || '');
+  if (!m || !(await same(m[1], env.FOREMAN_INGEST_SECRET))) { log('info', 'wrong or missing ingest secret', route, 401); return new Response('Unauthorized', { status: 401 }); }
+  if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  if (Number(req.headers.get('Content-Length')) > MAX_INGEST) return json({ error: 'too large' }, 413);
+  const text = await req.text();
+  if (new TextEncoder().encode(text).length > MAX_INGEST) return json({ error: 'too large' }, 413);
+  let body;
+  try { body = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
+  const list = Array.isArray(body) ? body : [body];
+  if (!list.length || list.length > MAX_RECORDS) return json({ error: 'send 1 to ' + MAX_RECORDS + ' records' }, 400);
+  const rows = [];
+  for (const [i, r] of list.entries()) {
+    const p = parseRecord(r);
+    if (p.error) { log('warn', 'rejected usage record', route, 400); return json({ error: `record ${i}: ${p.error}` }, 400); }
+    rows.push(p.row);
+  }
+  const d = await db(env);
+  const cols = Object.keys(rows[0]);
+  const stmt = d.prepare(`INSERT INTO usage (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) ON CONFLICT (run_url, agent) DO UPDATE SET ` +
+    cols.filter((c) => c !== 'run_url' && c !== 'agent').map((c) => `${c}=excluded.${c}`).join(','));
+  await d.batch(rows.map((r) => stmt.bind(...cols.map((c) => r[c]))));
+  return json({ ok: true, received: rows.length });
+}
+
+// GET /api/usage/summary: the numbers for the screens, from the last 9 weeks of records.
+async function summary(req, env) {
+  if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+  const since = new Date(Date.now() - 70 * 86400000).toISOString();
+  const { results } = await (await db(env)).prepare('SELECT * FROM usage WHERE time >= ?').bind(since).all();
+  const any = await (await db(env)).prepare('SELECT 1 AS x FROM usage LIMIT 1').first();
+  const s = summarize(results);
+  s.empty = !any;
+  return json(s);
+}
+
 async function handle(req, env, route) {
+  if (route === '/api/usage') return ingest(req, env, route);
   // Every /api route needs a valid Cloudflare Access login (see src/access.js).
   const access = await checkAccess(req, env);
   if (!access.ok) {
@@ -61,6 +117,7 @@ async function handle(req, env, route) {
   }
   if (route === '/api/me') return json({ email: access.email });
   if (route === '/api/log') return clientLog(req, route);
+  if (route === '/api/usage/summary') return summary(req, env);
   return items(req, env, route);
 }
 

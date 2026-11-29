@@ -4,6 +4,8 @@ const crypto = require('crypto');
 
 const TEAM = 'test.cloudflareaccess.com';
 const AUD = 'test-aud';
+// Dummy ingest secret for tests and local runs only; production has the Worker secret FOREMAN_INGEST_SECRET.
+const INGEST_SECRET = 'test-ingest-secret';
 
 // The key pair is made once per process tree and handed down through the environment.
 function keys() {
@@ -26,6 +28,6 @@ function token(claims = {}, header = {}) {
 }
 
 // `wrangler dev` arguments that turn on the test login.
-const wranglerVars = () => ['--var', `ACCESS_TEAM_DOMAIN:${TEAM}`, '--var', `ACCESS_AUD:${AUD}`, '--var', `ACCESS_JWKS:${keys().jwks}`];
+const wranglerVars = () => ['--var', `ACCESS_TEAM_DOMAIN:${TEAM}`, '--var', `ACCESS_AUD:${AUD}`, '--var', `ACCESS_JWKS:${keys().jwks}`, '--var', `FOREMAN_INGEST_SECRET:${INGEST_SECRET}`];
 
-module.exports = { TEAM, AUD, keys, token, wranglerVars };
+module.exports = { INGEST_SECRET, TEAM, AUD, keys, token, wranglerVars };
