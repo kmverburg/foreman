@@ -5,7 +5,7 @@ const { sampleRecords } = require('../scripts/sample');
 const auth = { Authorization: 'Bearer ' + INGEST_SECRET };
 const rec = (o = {}) => ({ ticket: 'KV-1', agent: 'builder', repo: 'foreman', run_url: 'https://example.com/run/' + Math.random(), outcome: 'success',
   input_tokens: 1, output_tokens: 2, cache_read_tokens: 3, cache_write_tokens: 4, turns: 3, duration_ms: 1000, model: 'm', cost_usd: 0.5, time: new Date().toISOString(), ...o });
-const summary = async (request) => (await request.get('/api/usage/summary', { headers: login() })).json();
+const summary = async (request) => (await request.get('/api/summary', { headers: login() })).json();
 
 test.describe('ingest', () => {
   test('accepts one record or a list with the secret', async ({ request }) => {
@@ -21,7 +21,7 @@ test.describe('ingest', () => {
     expect((await anon.post('/api/usage', { data: rec(), headers: { Authorization: INGEST_SECRET } })).status()).toBe(401);
     expect((await anon.post('/api/usage', { data: rec(), headers: auth })).status()).toBe(200);
     // The summary stays behind Access, the ingest secret does not open it.
-    expect((await anon.get('/api/usage/summary', { headers: auth })).status()).toBe(403);
+    expect((await anon.get('/api/summary', { headers: auth })).status()).toBe(403);
   });
 
   test('the same run and agent twice counts once', async ({ request }) => {
@@ -56,7 +56,7 @@ test.describe('ingest', () => {
 
 test('summary needs an Access login', async ({ playwright, baseURL }) => {
   const anon = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'Cf-Access-Jwt-Assertion': '' } });
-  expect((await anon.get('/api/usage/summary')).status()).toBe(403);
+  expect((await anon.get('/api/summary')).status()).toBe(403);
 });
 
 test.describe('weekly numbers', () => {
@@ -127,7 +127,7 @@ test.describe('start page', () => {
 
   test('explains that no data has arrived yet', async ({ page }) => {
     const empty = await (async () => { const { summarize } = await import('../src/usage.js'); return { ...summarize([]), empty: true }; })();
-    await page.route('**/api/usage/summary', (r) => r.fulfill({ json: empty }));
+    await page.route('**/api/summary', (r) => r.fulfill({ json: empty }));
     await page.goto('/');
     await expect(page.locator('#empty')).toBeVisible();
     await expect(page.locator('#empty')).toContainText('No usage has arrived yet');
@@ -139,5 +139,22 @@ test.describe('start page', () => {
     await page.goto('/');
     await expect(page.locator('#week-tokens')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  });
+});
+
+test.describe('public ingest prefix', () => {
+  test('nothing below /api/usage is served: 404, even with a login or the secret', async ({ request }) => {
+    for (const p of ['/api/usage/summary', '/api/usage/', '/api/usage/x/y']) {
+      expect((await request.get(p, { headers: login() })).status(), p).toBe(404);
+      expect((await request.post(p, { headers: auth, data: rec() })).status(), p).toBe(404);
+    }
+  });
+  test('no route other than /api/usage itself starts with /api/usage', async () => {
+    const fs = require('node:fs'), path = require('node:path');
+    const src = fs.readFileSync(path.join(__dirname, '../src/worker.js'), 'utf8');
+    const bad = [...src.matchAll(/['"`](\/api\/usage[^'"`]+)['"`]/g)].map((m) => m[1]).filter((r) => r !== '/api/usage/');
+    expect(bad).toEqual([]);
+    const page = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+    expect([...page.matchAll(/\/api\/usage\/[\w/-]+/g)].map((m) => m[0])).toEqual([]);
   });
 });

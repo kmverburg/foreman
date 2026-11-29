@@ -95,7 +95,7 @@ async function ingest(req, env, route) {
   return json({ ok: true, received: rows.length });
 }
 
-// GET /api/usage/summary: the numbers for the screens, from the last 9 weeks of records.
+// GET /api/summary: the numbers for the screens, from the last 9 weeks of records.
 async function summary(req, env) {
   if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
   const since = new Date(Date.now() - 70 * 86400000).toISOString();
@@ -107,6 +107,8 @@ async function summary(req, env) {
 }
 
 async function handle(req, env, route) {
+  // The public Access exception for /api/usage also covers everything below it, so nothing may be served there.
+  if (route.startsWith('/api/usage/')) return new Response('Not found', { status: 404 });
   if (route === '/api/usage') return ingest(req, env, route);
   // Every /api route needs a valid Cloudflare Access login (see src/access.js).
   const access = await checkAccess(req, env);
@@ -117,7 +119,7 @@ async function handle(req, env, route) {
   }
   if (route === '/api/me') return json({ email: access.email });
   if (route === '/api/log') return clientLog(req, route);
-  if (route === '/api/usage/summary') return summary(req, env);
+  if (route === '/api/summary') return summary(req, env);
   return items(req, env, route);
 }
 

@@ -139,7 +139,7 @@ function render(s) {
 }
 async function load() {
   try {
-    const [s, me] = await Promise.all([api('/api/usage/summary'), api('/api/me')]);
+    const [s, me] = await Promise.all([api('/api/summary'), api('/api/me')]);
     $('err').textContent = '';
     $('who').textContent = me.email ? 'Signed in as ' + me.email : '';
     render(s);
