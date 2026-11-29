@@ -5,30 +5,64 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>foreman</title>
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
-  header p { margin: 0; color: #555; }
-  form { display: flex; gap: .5rem; margin: 1.5rem 0; }
-  input { flex: 1; padding: .5rem; font: inherit; }
-  button { padding: .5rem .8rem; font: inherit; cursor: pointer; }
-  ul { list-style: none; padding: 0; }
-  li { display: flex; justify-content: space-between; align-items: center; padding: .4rem 0; border-bottom: 1px solid #ddd; }
-  #err { color: #b00020; min-height: 1.5rem; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 0 auto; padding: 1rem; color: #1a1a1a; background: #f6f6f4; }
+  header h1 { margin: 0; font-size: 1.4rem; }
+  header p { margin: 0; color: #555; font-size: .85rem; }
+  section { background: #fff; border: 1px solid #ddd; border-radius: .6rem; padding: .8rem 1rem; margin: .8rem 0; }
+  h2 { margin: 0 0 .5rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #555; }
+  .note { color: #555; font-size: .8rem; margin: .3rem 0 0; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+  .kpi b { display: block; font-size: 1.35rem; line-height: 1.2; overflow-wrap: anywhere; }
+  .kpi span { display: block; font-size: .75rem; color: #555; }
+  .up { color: #b00020; } .down { color: #1b6e3c; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: .3rem 0; border-bottom: 1px solid #eee; }
+  li:last-child { border: 0; }
+  .row { display: flex; justify-content: space-between; gap: .5rem; }
+  .row > :first-child { overflow-wrap: anywhere; }
+  .meter { height: .4rem; background: #e6e6e2; border-radius: .2rem; margin-top: .2rem; }
+  .meter i { display: block; height: 100%; background: #3b6fd4; border-radius: .2rem; }
+  .meter.waste i { background: #c0612b; }
+  #trend { display: flex; align-items: flex-end; gap: .3rem; height: 7rem; }
+  .col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-size: .65rem; color: #555; }
+  .bar { background: #3b6fd4; border-radius: .2rem .2rem 0 0; min-height: 2px; }
+  .col:last-child .bar { background: #1f4aa0; }
+  a { color: #1f4aa0; }
+  #empty { border-color: #3b6fd4; }
+  #err { color: #b00020; min-height: 1.5rem; margin: 0; }
 </style>
 </head>
 <body>
 <header>
   <h1>foreman</h1>
-  <p>app to monitor the software factory</p>
+  <p>Claude usage of the software factory</p>
   <p id="who"></p>
 </header>
-<form id="add">
-  <input id="text" aria-label="New item" placeholder="Add an item" maxlength="200" required>
-  <button type="submit">Add</button>
-</form>
 <p id="err" role="alert"></p>
-<ul id="list"></ul>
+<section id="empty" hidden>
+  <h2>No data yet</h2>
+  <p>No usage has arrived yet. The factory pushes a record after each run to <code>POST /api/usage</code>, once it sends them and the secret <code>FOREMAN_INGEST_SECRET</code> is set. This page fills in by itself after that.</p>
+</section>
+<main id="main" hidden>
+<section id="week">
+  <h2>This week <span id="week-start"></span></h2>
+  <div class="kpis">
+    <div class="kpi"><b id="week-tokens"></b><span>tokens</span><span id="chg-tokens"></span></div>
+    <div class="kpi"><b id="week-cost"></b><span>estimated cost</span><span id="chg-cost"></span></div>
+    <div class="kpi"><b id="week-runs"></b><span>runs</span><span id="chg-runs"></span></div>
+  </div>
+  <p class="note" id="week-split"></p>
+  <p class="note" id="week-cost-note">Cost is an API-equivalent estimate: you are on a subscription, so it is not what you pay. Change is against last week.</p>
+</section>
+<section><h2>By agent</h2><ul id="by-agent"></ul></section>
+<section><h2>By app</h2><ul id="by-repo"></ul></section>
+<section><h2>Most expensive tickets this week</h2><ul id="tickets"></ul></section>
+<section><h2>Wasted work this week</h2><div id="wasted"></div></section>
+<section><h2>Trend: last 8 weeks (tokens)</h2><div id="trend"></div></section>
+</main>
+<section id="plan-box"><h2>Plan usage</h2><div id="plan"></div></section>
 <script>
-const APP_VERSION = '1';
+const APP_VERSION = '2';
 // Browser errors go to /api/log (the Worker logs them as errors with source "client"). Only message, stack,
 // page path and app version are sent, never user data. Max 5 per page load.
 let reports = 0;
@@ -50,27 +84,67 @@ async function api(path, opts) {
   if (!r.ok) throw new Error(path + ' answered ' + r.status);
   return r.json();
 }
+const nf = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const tok = (n) => nf.format(n);
+const usd = (n) => '$' + (n >= 100 ? Math.round(n) : n.toFixed(2));
+const pc = (x) => Math.round(x * 100) + '%';
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const meter = (share, cls) => { const m = el('div', null, 'meter' + (cls ? ' ' + cls : '')); const i = el('i'); i.style.width = Math.min(100, Math.round(share * 100)) + '%'; m.append(i); return m; };
+// Change against last week: more usage is shown red, less green; nothing when there was no last week.
+const chg = (id, x) => { const e = $(id); e.textContent = x == null ? '' : (x > 0 ? '+' : '') + pc(x) + ' vs last week'; e.className = x == null ? '' : x > 0 ? 'up' : 'down'; };
+function rows(id, list) {
+  const ul = $(id); ul.textContent = '';
+  if (!list.length) { ul.append(el('li', 'Nothing this week')); return; }
+  for (const r of list) {
+    const li = el('li'), top = el('div', null, 'row');
+    let name = el('span', r.name);
+    if (r.url) { name = el('a', r.name); name.href = r.url; name.target = '_blank'; name.rel = 'noopener'; }
+    top.append(name, el('span', `${tok(r.tokens)} · ${usd(r.cost)} · ${pc(r.share)}`));
+    li.append(top, meter(r.share), el('div', r.runs + (r.runs === 1 ? ' run' : ' runs'), 'note')); ul.append(li);
+  }
+}
+function render(s) {
+  $('empty').hidden = !s.empty; $('main').hidden = s.empty;
+  const plan = $('plan'); plan.textContent = '';
+  if (s.plan) {
+    const parts = [];
+    if (s.plan.session_pct != null) parts.push('Current session: ' + Math.round(s.plan.session_pct) + '% used');
+    if (s.plan.week_pct != null) parts.push('This week: ' + Math.round(s.plan.week_pct) + '% used');
+    for (const t of parts) plan.append(el('div', t));
+    plan.append(el('p', 'Latest value the factory reported, ' + new Date(s.plan.at).toLocaleString() + '.', 'note'));
+  } else {
+    const a = el('a', 'Settings → Usage in Claude'); a.href = 'https://claude.ai/settings/usage'; a.target = '_blank'; a.rel = 'noopener';
+    plan.append(el('span', 'The factory does not report the plan limits. See '), a, el('span', '.'));
+  }
+  if (s.empty) return;
+  const w = s.this_week;
+  $('week-start').textContent = '(from ' + s.week_start + ')';
+  $('week-tokens').textContent = tok(w.tokens); $('week-cost').textContent = usd(w.cost); $('week-runs').textContent = w.runs;
+  chg('chg-tokens', s.change.tokens); chg('chg-cost', s.change.cost); chg('chg-runs', s.change.runs);
+  $('week-split').textContent = `Input ${tok(w.input)} · output ${tok(w.output)} · cache read ${tok(w.cache_read)} · cache write ${tok(w.cache_write)}`;
+  rows('by-agent', s.by_agent); rows('by-repo', s.by_repo); rows('tickets', s.tickets);
+  const x = s.wasted, wd = $('wasted'); wd.textContent = '';
+  wd.append(el('div', `${tok(x.tokens)} tokens · ${usd(x.cost)} · ${pc(x.share)} of the week's tokens`), meter(x.share, 'waste'),
+    el('div', `Rounds that changed nothing: ${x.no_change.runs} (${tok(x.no_change.tokens)} tokens)`, 'note'),
+    el('div', `Failed runs: ${x.failed.runs} (${tok(x.failed.tokens)} tokens)`, 'note'),
+    el('div', `${x.runs} of ${w.runs} runs (${pc(x.runs_share)})`, 'note'));
+  const tr = $('trend'); tr.textContent = '';
+  const max = Math.max(1, ...s.trend.map((t) => t.tokens));
+  for (const t of s.trend) {
+    const c = el('div', null, 'col'), b = el('div', null, 'bar');
+    b.style.height = Math.round((t.tokens / max) * 85) + '%'; b.title = `Week of ${t.week_start}: ${tok(t.tokens)} tokens, ${usd(t.cost)}, ${t.runs} runs`;
+    c.append(el('span', tok(t.tokens)), b, el('span', t.week_start.slice(5)));
+    tr.append(c);
+  }
+}
 async function load() {
   try {
-    const [{ items }, me] = await Promise.all([api('/api/items'), api('/api/me')]);
+    const [s, me] = await Promise.all([api('/api/usage/summary'), api('/api/me')]);
     $('err').textContent = '';
     $('who').textContent = me.email ? 'Signed in as ' + me.email : '';
-    const ul = $('list'); ul.textContent = '';
-    for (const it of items) {
-      const li = document.createElement('li');
-      const span = document.createElement('span'); span.textContent = it.text; // textContent: user text is never HTML
-      const del = document.createElement('button'); del.textContent = 'Delete'; del.setAttribute('aria-label', 'Delete ' + it.text);
-      del.onclick = () => api('/api/items/' + it.id, { method: 'DELETE' }).then(load, fail);
-      li.append(span, del); ul.append(li);
-    }
+    render(s);
   } catch (e) { fail(e); }
 }
-$('add').onsubmit = (ev) => {
-  ev.preventDefault();
-  const text = $('text').value;
-  api('/api/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })
-    .then(() => { $('text').value = ''; return load(); }, fail);
-};
 load();
 </script>
 </body>

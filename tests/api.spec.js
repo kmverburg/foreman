@@ -2,7 +2,7 @@ const { test, expect, login, waitLog } = require('./helpers');
 
 test('every API route refuses a request without login', async ({ playwright, baseURL }) => {
   const anon = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { 'Cf-Access-Jwt-Assertion': '' } });
-  for (const [m, p] of [['get', '/api/items'], ['post', '/api/items'], ['delete', '/api/items/x'], ['get', '/api/me'], ['post', '/api/log'], ['get', '/api/nothing']]) {
+  for (const [m, p] of [['get', '/api/items'], ['post', '/api/items'], ['delete', '/api/items/x'], ['get', '/api/me'], ['post', '/api/log'], ['get', '/api/usage/summary'], ['get', '/api/nothing']]) {
     expect((await anon[m](p)).status(), `${m} ${p}`).toBe(403);
   }
 });

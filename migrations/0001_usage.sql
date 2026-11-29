@@ -1,0 +1,3 @@
+-- One row per factory run (agent invocation). The key is the run link plus the agent, so resending a record replaces it.
+CREATE TABLE IF NOT EXISTS usage (run_url TEXT NOT NULL, agent TEXT NOT NULL, ticket TEXT, repo TEXT, outcome TEXT, input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, cache_read_tokens INTEGER NOT NULL DEFAULT 0, cache_write_tokens INTEGER NOT NULL DEFAULT 0, turns INTEGER, duration_ms INTEGER, model TEXT, cost_usd REAL NOT NULL DEFAULT 0, time TEXT NOT NULL, plan_session_pct REAL, plan_week_pct REAL, PRIMARY KEY (run_url, agent));
+CREATE INDEX IF NOT EXISTS usage_time ON usage (time);
