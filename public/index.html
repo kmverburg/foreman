@@ -23,12 +23,18 @@
   .meter { height: .4rem; background: #e6e6e2; border-radius: .2rem; margin-top: .2rem; }
   .meter i { display: block; height: 100%; background: #3b6fd4; border-radius: .2rem; }
   .meter.waste i { background: #c0612b; }
-  #trend { display: flex; align-items: flex-end; gap: .3rem; height: 7rem; }
+  #trend, .trend { display: flex; align-items: flex-end; gap: .3rem; height: 7rem; }
   .col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-size: .65rem; color: #555; }
   .bar { background: #3b6fd4; border-radius: .2rem .2rem 0 0; min-height: 2px; }
+  .trend { margin-top: .6rem; }
   .col:last-child .bar { background: #1f4aa0; }
   a { color: #1f4aa0; }
   #empty { border-color: #3b6fd4; }
+  nav { display: flex; gap: .4rem; margin: .6rem 0 0; }
+  nav button { flex: 1; font: inherit; font-size: .9rem; padding: .4rem; border: 1px solid #ccc; border-radius: .5rem; background: #fff; color: #1a1a1a; cursor: pointer; }
+  nav button[aria-pressed=true] { background: #1f4aa0; border-color: #1f4aa0; color: #fff; }
+  .kpis.two { grid-template-columns: repeat(2, 1fr); }
+  .meter i.green { background: #1b6e3c; }
   #err { color: #b00020; min-height: 1.5rem; margin: 0; }
 </style>
 </head>
@@ -38,7 +44,12 @@
   <p>Claude usage of the software factory</p>
   <p id="who"></p>
 </header>
+<nav aria-label="Screen">
+  <button id="tab-usage" type="button" aria-pressed="true">Usage</button>
+  <button id="tab-perf" type="button" aria-pressed="false">Performance</button>
+</nav>
 <p id="err" role="alert"></p>
+<div id="view-usage">
 <section id="empty" hidden>
   <h2>No data yet</h2>
   <p>No usage has arrived yet. The factory pushes a record after each run to <code>POST /api/usage</code>, once it sends them and the secret <code>FOREMAN_INGEST_SECRET</code> is set. This page fills in by itself after that.</p>
@@ -61,8 +72,46 @@
 <section><h2>Trend: last 8 weeks (tokens)</h2><div id="trend"></div></section>
 </main>
 <section id="plan-box"><h2>Plan usage</h2><div id="plan"></div></section>
+</div>
+<div id="view-perf" hidden>
+<section id="perf-empty" hidden>
+  <h2>No data yet</h2>
+  <p>No ticket records have arrived yet. The factory sends these records once a day, so this page fills in after that.</p>
+</section>
+<main id="perf" hidden>
+<section><h2>Finished</h2>
+  <div class="kpis two">
+    <div class="kpi"><b id="p-fin"></b><span>done this week</span><span id="p-fin-chg"></span></div>
+    <div class="kpi"><b id="p-fin-other"></b><span>canceled / duplicate</span></div>
+  </div>
+  <div class="trend" id="p-fin-trend"></div>
+  <p class="note">Done tickets per week, last 8 weeks. Change is against last week.</p></section>
+<section><h2>Without Koen</h2>
+  <div class="kpi"><b id="p-auto"></b><span id="p-auto-note"></span></div>
+  <div class="trend" id="p-auto-trend"></div>
+  <p class="note">Share of finished tickets delivered autonomously, per week.</p>
+  <ul id="p-human"></ul></section>
+<section><h2>Where ideas come from</h2>
+  <p class="note" id="p-ideas-note"></p>
+  <h2>By origin</h2><ul id="p-origin"></ul><h2>By source</h2><ul id="p-source"></ul></section>
+<section><h2>Lead time</h2>
+  <div class="kpis two">
+    <div class="kpi"><b id="p-lead-med"></b><span>median</span></div>
+    <div class="kpi"><b id="p-lead-max"></b><span>slowest</span><span id="p-lead-link"></span></div>
+  </div>
+  <div class="trend" id="p-lead-trend"></div>
+  <p class="note">Agent Ready to completed, median per week.</p></section>
+<section><h2>Fix rounds</h2>
+  <div class="kpis"><div class="kpi"><b id="p-fix-avg"></b><span>average</span></div>
+    <div class="kpi"><b id="p-fix-need"></b><span>needed a fix</span></div>
+    <div class="kpi"><b id="p-fix-limit"></b><span>hit the limit</span></div></div></section>
+<section><h2>Why Koen was needed</h2><ul id="p-esc"></ul></section>
+<section><h2>Failures</h2><p class="note" id="p-fail-note"></p><ul id="p-fail"></ul></section>
+<section><h2>Per project</h2><ul id="p-proj"></ul></section>
+</main>
+</div>
 <script>
-const APP_VERSION = '2';
+const APP_VERSION = '3';
 // Browser errors go to /api/log (the Worker logs them as errors with source "client"). Only message, stack,
 // page path and app version are sent, never user data. Max 5 per page load.
 let reports = 0;
@@ -137,6 +186,68 @@ function render(s) {
     tr.append(c);
   }
 }
+const ago = (sec) => sec == null ? '–' : sec >= 86400 ? (sec / 86400).toFixed(1) + ' d' : sec >= 3600 ? (sec / 3600).toFixed(1) + ' h' : Math.round(sec / 60) + ' min';
+const issue = (t, text) => { const a = el('a', text || t); a.href = 'https://linear.app/koenv/issue/' + encodeURIComponent(t); a.target = '_blank'; a.rel = 'noopener'; return a; };
+function counts(id, list) {
+  const ul = $(id); ul.textContent = '';
+  if (!list.length) { ul.append(el('li', 'Nothing this week')); return; }
+  for (const r of list) { const li = el('li', null, 'row'); li.append(el('span', r.name), el('span', String(r.count))); ul.append(li); }
+}
+// Bars for 8 weeks; value null means no data that week (a thin bar, no label).
+function bars(id, weeks, val, fmt, max) {
+  const tr = $(id); tr.textContent = ''; tr.id = id; tr.className = 'trend';
+  const m = max || Math.max(1, ...weeks.map((w) => val(w) || 0));
+  for (const w of weeks) {
+    const v = val(w), c = el('div', null, 'col'), b = el('div', null, 'bar');
+    b.style.height = Math.round(((v || 0) / m) * 85) + '%'; b.title = 'Week of ' + w.week_start + ': ' + (v == null ? 'no data' : fmt(v));
+    c.append(el('span', v == null ? '' : fmt(v)), b, el('span', w.week_start.slice(5)));
+    tr.append(c);
+  }
+}
+function renderPerf(s) {
+  $('perf-empty').hidden = !s.empty; $('perf').hidden = s.empty;
+  if (s.empty) return;
+  const f = s.finished;
+  $('p-fin').textContent = f.this_week; $('p-fin-other').textContent = f.canceled + ' / ' + f.duplicate;
+  chg('p-fin-chg', f.change); $('p-fin-chg').className = f.change == null ? '' : f.change < 0 ? 'up' : 'down';
+  bars('p-fin-trend', f.trend, (w) => w.count, String);
+  const k = s.without_koen;
+  $('p-auto').textContent = k.share == null ? '–' : pc(k.share);
+  $('p-auto-note').textContent = `${k.autonomous} of ${k.with_delivery} finished tickets with a delivery value`;
+  bars('p-auto-trend', k.trend, (w) => w.share, pc, 1);
+  const hu = $('p-human'); hu.textContent = '';
+  if (!k.human_involved.length) hu.append(el('li', 'No human involved tickets'));
+  for (const t of k.human_involved) {
+    const li = el('li'), top = el('div', null, 'row');
+    top.append(issue(t.ticket, t.ticket + (t.title ? ' ' + t.title : '')));
+    li.append(top, el('div', t.categories.length ? t.categories.join(', ') : 'no category', 'note')); hu.append(li);
+  }
+  $('p-ideas-note').textContent = s.ideas.created + (s.ideas.created === 1 ? ' ticket' : ' tickets') + ' created this week';
+  counts('p-origin', s.ideas.by_origin); counts('p-source', s.ideas.by_source);
+  const l = s.lead_time;
+  $('p-lead-med').textContent = ago(l.median_seconds); $('p-lead-max').textContent = ago(l.slowest && l.slowest.seconds);
+  const ll = $('p-lead-link'); ll.textContent = ''; if (l.slowest) ll.append(issue(l.slowest.ticket));
+  bars('p-lead-trend', l.trend, (w) => w.median_seconds, ago);
+  const x = s.fix_rounds;
+  $('p-fix-avg').textContent = x.average == null ? '–' : x.average.toFixed(1);
+  $('p-fix-need').textContent = `${x.needed_fix}/${x.finished}`; $('p-fix-limit').textContent = `${x.limit_hit}/${x.finished}`;
+  counts('p-esc', s.escalations);
+  $('p-fail-note').textContent = s.failures.runs + (s.failures.runs === 1 ? ' failed run' : ' failed runs') + ' this week';
+  counts('p-fail', s.failures.top); counts('p-proj', s.by_project);
+}
+// Switch between the two screens; the choice is kept in the address (#performance).
+let perfLoaded = false;
+async function show(name) {
+  const perf = name === 'performance';
+  $('view-usage').hidden = perf; $('view-perf').hidden = !perf;
+  $('tab-usage').setAttribute('aria-pressed', String(!perf)); $('tab-perf').setAttribute('aria-pressed', String(perf));
+  history.replaceState(null, '', perf ? '#performance' : location.pathname);
+  if (perf && !perfLoaded) {
+    try { renderPerf(await api('/api/insights')); perfLoaded = true; $('err').textContent = ''; } catch (e) { fail(e); }
+  }
+}
+$('tab-usage').onclick = () => show('usage');
+$('tab-perf').onclick = () => show('performance');
 async function load() {
   try {
     const [s, me] = await Promise.all([api('/api/summary'), api('/api/me')]);
@@ -145,7 +256,7 @@ async function load() {
     render(s);
   } catch (e) { fail(e); }
 }
-load();
+load().then(() => { if (location.hash === '#performance') show('performance'); });
 </script>
 </body>
 </html>
