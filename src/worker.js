@@ -102,8 +102,20 @@ async function ingest(req, env, route) {
   const cols = Object.keys(rows[0]);
   const stmt = d.prepare(`INSERT INTO usage (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) ON CONFLICT (run_url, agent) DO UPDATE SET ` +
     cols.filter((c) => c !== 'run_url' && c !== 'agent').map((c) => `${c}=excluded.${c}`).join(','));
+  // The upsert doesn't say which rows existed, so look the keys up first (D1 allows 100 bound values per query: 2 per key).
+  const key = (r) => JSON.stringify([r.run_url, r.agent]);
+  const known = new Set();
+  const lookups = [];
+  for (let i = 0; i < rows.length; i += 45) {
+    const part = rows.slice(i, i + 45);
+    lookups.push(d.prepare(`SELECT run_url, agent FROM usage WHERE (run_url, agent) IN (VALUES ${part.map(() => '(?,?)').join(',')})`).bind(...part.flatMap((r) => [r.run_url, r.agent])));
+  }
+  for (const o of await d.batch(lookups)) for (const r of o.results) known.add(key(r));
+  // A key repeated inside the batch counts once as inserted, the repeats as existing.
+  let inserted = 0;
+  for (const r of rows) if (!known.has(key(r))) { known.add(key(r)); inserted++; }
   await d.batch(rows.map((r) => stmt.bind(...cols.map((c) => r[c]))));
-  return json({ ok: true, received: rows.length });
+  return json({ ok: true, received: rows.length, inserted, existing: rows.length - inserted });
 }
 
 // POST /api/ticket-records: one record per ticket from the factory, same secret and limits as /api/usage.
