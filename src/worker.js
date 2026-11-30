@@ -1,7 +1,11 @@
 // foreman: serves the page (static assets) and a small JSON API backed by KV.
 import { checkAccess } from './access.js';
 import { parseRecord, summarize } from './usage.js';
-import schema from '../migrations/0001_usage.sql';
+import { parseTicketRecord, insights } from './tickets.js';
+import usageSchema from '../migrations/0001_usage.sql';
+import ticketSchema from '../migrations/0002_ticket_records.sql';
+
+const schema = usageSchema + '\n' + ticketSchema;
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
@@ -67,20 +71,27 @@ async function same(a, b) {
 let ready;
 const db = (env) => (ready ||= env.DB.exec(schema.split('\n').filter((l) => l.trim() && !l.startsWith('--')).join('\n')).catch((e) => { ready = null; throw e; })).then(() => env.DB);
 
-// POST /api/usage: usage records from the factory (one object or a list). The only route outside Cloudflare Access:
+// Shared by the two public ingest routes: bearer secret, size limit, JSON body. Returns {list} or {res}.
+async function readIngest(req, env, route) {
+  if (!env.FOREMAN_INGEST_SECRET) { log('error', 'FOREMAN_INGEST_SECRET is not set', route, 503); return { res: new Response('Service unavailable', { status: 503 }) }; }
+  const m = /^Bearer (.+)$/.exec(req.headers.get('Authorization') || '');
+  if (!m || !(await same(m[1], env.FOREMAN_INGEST_SECRET))) { log('info', 'wrong or missing ingest secret', route, 401); return { res: new Response('Unauthorized', { status: 401 }) }; }
+  if (req.method !== 'POST') return { res: new Response('Method not allowed', { status: 405 }) };
+  if (Number(req.headers.get('Content-Length')) > MAX_INGEST) return { res: json({ error: 'too large' }, 413) };
+  const text = await req.text();
+  if (new TextEncoder().encode(text).length > MAX_INGEST) return { res: json({ error: 'too large' }, 413) };
+  let body;
+  try { body = JSON.parse(text); } catch { return { res: json({ error: 'bad json' }, 400) }; }
+  const list = Array.isArray(body) ? body : [body];
+  if (!list.length || list.length > MAX_RECORDS) return { res: json({ error: 'send 1 to ' + MAX_RECORDS + ' records' }, 400) };
+  return { list };
+}
+
+// POST /api/usage: usage records from the factory (one object or a list). Outside Cloudflare Access:
 // it needs the bearer token FOREMAN_INGEST_SECRET instead. All records are checked before any is stored.
 async function ingest(req, env, route) {
-  if (!env.FOREMAN_INGEST_SECRET) { log('error', 'FOREMAN_INGEST_SECRET is not set', route, 503); return new Response('Service unavailable', { status: 503 }); }
-  const m = /^Bearer (.+)$/.exec(req.headers.get('Authorization') || '');
-  if (!m || !(await same(m[1], env.FOREMAN_INGEST_SECRET))) { log('info', 'wrong or missing ingest secret', route, 401); return new Response('Unauthorized', { status: 401 }); }
-  if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
-  if (Number(req.headers.get('Content-Length')) > MAX_INGEST) return json({ error: 'too large' }, 413);
-  const text = await req.text();
-  if (new TextEncoder().encode(text).length > MAX_INGEST) return json({ error: 'too large' }, 413);
-  let body;
-  try { body = JSON.parse(text); } catch { return json({ error: 'bad json' }, 400); }
-  const list = Array.isArray(body) ? body : [body];
-  if (!list.length || list.length > MAX_RECORDS) return json({ error: 'send 1 to ' + MAX_RECORDS + ' records' }, 400);
+  const { list, res } = await readIngest(req, env, route);
+  if (res) return res;
   const rows = [];
   for (const [i, r] of list.entries()) {
     const p = parseRecord(r);
@@ -93,6 +104,38 @@ async function ingest(req, env, route) {
     cols.filter((c) => c !== 'run_url' && c !== 'agent').map((c) => `${c}=excluded.${c}`).join(','));
   await d.batch(rows.map((r) => stmt.bind(...cols.map((c) => r[c]))));
   return json({ ok: true, received: rows.length });
+}
+
+// POST /api/ticket-records: one record per ticket from the factory, same secret and limits as /api/usage.
+// A record older (updated_at) than the stored one is ignored and counted as "ignored".
+async function ingestTickets(req, env, route) {
+  const { list, res } = await readIngest(req, env, route);
+  if (res) return res;
+  const rows = [];
+  for (const [i, r] of list.entries()) {
+    const p = parseTicketRecord(r);
+    if (p.error) { log('warn', 'rejected ticket record', route, 400); return json({ error: `record ${i}: ${p.error}` }, 400); }
+    rows.push(p.row);
+  }
+  const d = await db(env);
+  const cols = Object.keys(rows[0]);
+  const stmt = d.prepare(`INSERT INTO ticket_records (${cols.join(',')}) VALUES (${cols.map(() => '?').join(',')}) ON CONFLICT (ticket) DO UPDATE SET ` +
+    cols.filter((c) => c !== 'ticket').map((c) => `${c}=excluded.${c}`).join(',') + ' WHERE excluded.updated_at >= ticket_records.updated_at');
+  const out = await d.batch(rows.map((r) => stmt.bind(...cols.map((c) => r[c]))));
+  const stored = out.filter((o) => o.meta && o.meta.changes > 0).length;
+  return json({ ok: true, received: rows.length, stored, ignored: rows.length - stored });
+}
+
+// GET /api/insights: the numbers for the performance screens, from the last 9 weeks of ticket records.
+async function insightsRoute(req, env) {
+  if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+  const since = new Date(Date.now() - 63 * 86400000).toISOString();
+  const d = await db(env);
+  const { results } = await d.prepare('SELECT * FROM ticket_records WHERE created_at >= ?1 OR COALESCE(completed_at, updated_at) >= ?1').bind(since).all();
+  const any = await d.prepare('SELECT 1 AS x FROM ticket_records LIMIT 1').first();
+  const s = insights(results);
+  s.empty = !any;
+  return json(s);
 }
 
 // GET /api/summary: the numbers for the screens, from the last 9 weeks of records.
@@ -110,6 +153,9 @@ async function handle(req, env, route) {
   // The public Access exception for /api/usage also covers everything below it, so nothing may be served there.
   if (route.startsWith('/api/usage/')) return new Response('Not found', { status: 404 });
   if (route === '/api/usage') return ingest(req, env, route);
+  // Same for /api/ticket-records: public (secret only), so nothing below it may exist. /api/insights is not below it.
+  if (route.startsWith('/api/ticket-records/')) return new Response('Not found', { status: 404 });
+  if (route === '/api/ticket-records') return ingestTickets(req, env, route);
   // Every /api route needs a valid Cloudflare Access login (see src/access.js).
   const access = await checkAccess(req, env);
   if (!access.ok) {
@@ -120,6 +166,7 @@ async function handle(req, env, route) {
   if (route === '/api/me') return json({ email: access.email });
   if (route === '/api/log') return clientLog(req, route);
   if (route === '/api/summary') return summary(req, env);
+  if (route === '/api/insights') return insightsRoute(req, env);
   return items(req, env, route);
 }
 
