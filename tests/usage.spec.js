@@ -11,7 +11,21 @@ test.describe('ingest', () => {
   test('accepts one record or a list with the secret', async ({ request }) => {
     expect((await request.post('/api/usage', { headers: auth, data: rec() })).status()).toBe(200);
     const r = await request.post('/api/usage', { headers: auth, data: [rec(), rec()] });
-    expect(await r.json()).toEqual({ ok: true, received: 2 });
+    expect(await r.json()).toEqual({ ok: true, received: 2, inserted: 2, existing: 0 });
+  });
+
+  test('reports inserted and existing counts: new batch, repeated batch, mix', async ({ request }) => {
+    const tag = 'https://example.com/run/count-' + Math.random() + '/';
+    const batch = (a, b) => Array.from({ length: b - a }, (_, i) => rec({ run_url: tag + (a + i) }));
+    const send = async (data) => (await request.post('/api/usage', { headers: auth, data })).json();
+    expect(await send(batch(0, 3))).toEqual({ ok: true, received: 3, inserted: 3, existing: 0 });
+    expect(await send(batch(0, 3))).toEqual({ ok: true, received: 3, inserted: 0, existing: 3 });
+    expect(await send(batch(1, 5))).toEqual({ ok: true, received: 4, inserted: 2, existing: 2 });
+    // Same run, other agent is a new record; a repeat inside one batch counts once.
+    expect(await send([rec({ run_url: tag + 0, agent: 'reviewer' }), rec({ run_url: tag + 9 }), rec({ run_url: tag + 9 })])).toEqual({ ok: true, received: 3, inserted: 2, existing: 1 });
+    // More than 45 records (lookups are chunked).
+    expect(await send(batch(100, 200))).toEqual({ ok: true, received: 100, inserted: 100, existing: 0 });
+    expect(await send(batch(150, 250))).toEqual({ ok: true, received: 100, inserted: 50, existing: 50 });
   });
 
   test('refuses a wrong or missing secret, without needing an Access login', async ({ playwright, baseURL }) => {
