@@ -165,7 +165,7 @@ test.describe('performance screen', () => {
     await expect(page.locator('#p-source')).toBeVisible();
     await expect(page.locator('#p-lead-med')).not.toHaveText('–');
     await expect(page.locator('#p-fix-avg')).not.toHaveText('');
-    await expect(page.locator('#p-proj')).toContainText('Foreman');
+    await expect(page.locator('#p-proj li').first()).toBeVisible(); // which project has finished tickets this week depends on the weekday
     await expect(page.locator('#err')).toHaveText('');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
     await page.getByRole('button', { name: 'Usage' }).click();
