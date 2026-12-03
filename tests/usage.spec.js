@@ -133,15 +133,14 @@ test.describe('start page', () => {
     for (const id of ['by-agent', 'by-repo', 'tickets', 'wasted', 'trend']) await expect(page.locator('#' + id)).toBeVisible();
     await expect(page.locator('#by-agent')).toContainText('builder');
     await expect(page.locator('#by-repo')).toContainText('foreman');
-    await expect(page.locator('#trend .bar')).toHaveCount(8);
+    await expect(page.locator('#trend .bar')).toHaveCount(31); // default range: 30 days, one bar per day
     await expect(page.locator('#tickets a').first()).toHaveAttribute('href', /^https:\/\/linear\.app\/koenv\/issue\/KV-\d+$/);
     await expect(page.locator('#plan')).toBeVisible();
     await expect(page.locator('#err')).toHaveText('');
   });
 
   test('explains that no data has arrived yet', async ({ page }) => {
-    const empty = await (async () => { const { summarize } = await import('../src/usage.js'); return { ...summarize([]), empty: true }; })();
-    await page.route('**/api/summary', (r) => r.fulfill({ json: empty }));
+    await page.route('**/api/runs', (r) => r.fulfill({ json: { rows: [], truncated: false, empty: true } }));
     await page.goto('/');
     await expect(page.locator('#empty')).toBeVisible();
     await expect(page.locator('#empty')).toContainText('No usage has arrived yet');

@@ -158,7 +158,7 @@ test.describe('performance screen', () => {
     await expect(page.locator('#perf')).toBeVisible();
     await expect(page.locator('#perf-empty')).toBeHidden();
     await expect(page.locator('#p-fin')).not.toHaveText('');
-    await expect(page.locator('#p-fin-trend .bar')).toHaveCount(8);
+    await expect(page.locator('#p-fin-trend .bar')).toHaveCount(31);
     await expect(page.locator('#p-auto')).toHaveText(/%$/);
     await expect(page.locator('#p-human a').first()).toHaveAttribute('href', /^https:\/\/linear\.app\/koenv\/issue\/KV-\d+$/);
     await expect(page.locator('#p-origin')).toContainText('agent');
@@ -174,8 +174,7 @@ test.describe('performance screen', () => {
   });
 
   test('explains that no records have arrived yet', async ({ page }) => {
-    const { insights } = await import('../src/tickets.js');
-    await page.route('**/api/insights', (r) => r.fulfill({ json: { ...insights([]), empty: true } }));
+    await page.route('**/api/tickets', (r) => r.fulfill({ json: { rows: [], truncated: false, empty: true } }));
     await page.goto('/#performance');
     await expect(page.locator('#perf-empty')).toBeVisible();
     await expect(page.locator('#perf-empty')).toContainText('once a day');

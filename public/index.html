@@ -3,93 +3,169 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>foreman</title>
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 36rem; margin: 0 auto; padding: 1rem; color: #1a1a1a; background: #f6f6f4; }
-  header h1 { margin: 0; font-size: 1.4rem; }
-  header p { margin: 0; color: #555; font-size: .85rem; }
-  section { background: #fff; border: 1px solid #ddd; border-radius: .6rem; padding: .8rem 1rem; margin: .8rem 0; }
-  h2 { margin: 0 0 .5rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #555; }
-  .note { color: #555; font-size: .8rem; margin: .3rem 0 0; }
-  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
-  .kpi b { display: block; font-size: 1.35rem; line-height: 1.2; overflow-wrap: anywhere; }
-  .kpi span { display: block; font-size: .75rem; color: #555; }
-  .up { color: #b00020; } .down { color: #1b6e3c; }
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #14181f; --muted: #5b6472; --line: #e3e6eb; --accent: #2457c5; --accent-text: #fff;
+    --bar: #3b72e0; --bar-last: #1f4aa0; --waste: #c0612b; --good: #17703c; --bad: #b3261e; --track: #e6e9ee; --field: #fff;
+    --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --r: .9rem;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1218; --card: #181c24; --text: #e8ebf0; --muted: #98a1b0; --line: #2a303b; --accent: #7aa2ff; --accent-text: #0b1020;
+      --bar: #5b8def; --bar-last: #9bb9ff; --waste: #e08a55; --good: #5fd08a; --bad: #ff8a80; --track: #2a303b; --field: #11141a; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; margin: 0; color: var(--text); background: var(--bg); overflow-x: hidden; }
+  .wrap { max-width: 46rem; margin: 0 auto; padding: var(--s4) var(--s4) 6rem; }
+  header { padding: var(--s2) 0 var(--s3); }
+  header h1 { margin: 0; font-size: 1.5rem; letter-spacing: -.01em; }
+  header p { margin: 0; color: var(--muted); font-size: .85rem; }
+  section, .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: var(--s3) var(--s4); margin: var(--s3) 0; }
+  h2 { margin: 0 0 var(--s2); font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  p { margin: 0 0 var(--s2); }
+  .note { color: var(--muted); font-size: .8rem; margin: var(--s1) 0 0; }
+  a { color: var(--accent); }
+  code { font-size: .85em; overflow-wrap: anywhere; }
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+  .kpis.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi { background: var(--bg); border-radius: .7rem; padding: var(--s2) var(--s3); min-width: 0; }
+  .kpi b { display: block; font-size: 1.35rem; line-height: 1.25; overflow-wrap: anywhere; }
+  .kpi span { display: block; font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+  .up { color: var(--bad) !important; } .down { color: var(--good) !important; }
   ul { list-style: none; padding: 0; margin: 0; }
-  li { padding: .3rem 0; border-bottom: 1px solid #eee; }
+  li { padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
   li:last-child { border: 0; }
-  .row { display: flex; justify-content: space-between; gap: .5rem; }
-  .row > :first-child { overflow-wrap: anywhere; }
-  .meter { height: .4rem; background: #e6e6e2; border-radius: .2rem; margin-top: .2rem; }
-  .meter i { display: block; height: 100%; background: #3b6fd4; border-radius: .2rem; }
-  .meter.waste i { background: #c0612b; }
-  #trend, .trend { display: flex; align-items: flex-end; gap: .3rem; height: 7rem; }
-  .col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; text-align: center; font-size: .65rem; color: #555; }
-  .bar { background: #3b6fd4; border-radius: .2rem .2rem 0 0; min-height: 2px; }
-  .trend { margin-top: .6rem; }
-  .col:last-child .bar { background: #1f4aa0; }
-  a { color: #1f4aa0; }
-  #empty { border-color: #3b6fd4; }
-  nav { display: flex; gap: .4rem; margin: .6rem 0 0; }
-  nav button { flex: 1; font: inherit; font-size: .9rem; padding: .4rem; border: 1px solid #ccc; border-radius: .5rem; background: #fff; color: #1a1a1a; cursor: pointer; }
-  nav button[aria-pressed=true] { background: #1f4aa0; border-color: #1f4aa0; color: #fff; }
-  .kpis.two { grid-template-columns: repeat(2, 1fr); }
-  .meter i.green { background: #1b6e3c; }
-  #err { color: #b00020; min-height: 1.5rem; margin: 0; }
+  .row { display: flex; justify-content: space-between; gap: var(--s2); }
+  .row > :first-child { overflow-wrap: anywhere; min-width: 0; }
+  .row > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .meter { height: .4rem; background: var(--track); border-radius: .2rem; margin-top: .25rem; }
+  .meter i { display: block; height: 100%; background: var(--bar); border-radius: .2rem; }
+  .meter.waste i { background: var(--waste); }
+  .chart { display: block; width: 100%; height: 7rem; margin-top: var(--s2); }
+  .chart .bar { fill: var(--bar); } .chart .bar.last { fill: var(--bar-last); } .chart .bar.none { opacity: .25; }
+  .axis { display: flex; justify-content: space-between; font-size: .7rem; color: var(--muted); }
+  #empty, #perf-empty, .nomatch { border-style: dashed; }
+  #err { color: var(--bad); margin: 0; }
+  #err:empty { display: none; }
+  .loading { color: var(--muted); text-align: center; padding: var(--s4); }
+  /* filters */
+  .filters { display: grid; gap: var(--s3); grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters .wide { grid-column: 1 / -1; }
+  .filters label { display: block; font-size: .75rem; color: var(--muted); min-width: 0; }
+  .filters select, .filters input { display: block; width: 100%; min-height: 2.75rem; margin-top: var(--s1); font: inherit; font-size: 1rem; color: var(--text); background: var(--field);
+    border: 1px solid var(--line); border-radius: .6rem; padding: 0 var(--s3); }
+  .seg { display: flex; gap: var(--s1); flex-wrap: wrap; }
+  button { font: inherit; color: var(--text); }
+  .seg button, .btn { min-height: 2.75rem; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: .6rem; background: var(--field); cursor: pointer; flex: 1 1 auto; }
+  .seg button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .btn.link { border: 0; background: none; color: var(--accent); flex: none; }
+  .summary { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+  /* tables */
+  .tablewrap { overflow-x: auto; margin: 0 calc(var(--s4) * -1); padding: 0 var(--s4); }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; min-width: 21rem; }
+  th, td { text-align: left; padding: var(--s2) var(--s2) var(--s2) 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  th button { all: unset; cursor: pointer; padding: var(--s2) 0; min-height: 2.75rem; display: inline-flex; align-items: center; gap: .25rem; }
+  th button:focus-visible, .seg button:focus-visible, .btn:focus-visible, .tabs a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; padding-right: var(--s2); }
+  tr:last-child td { border: 0; }
+  td:first-child { min-width: 7rem; }
+  #p-list table { min-width: 34rem; }
+  .title { overflow-wrap: anywhere; }
+  .tag { display: inline-block; font-size: .7rem; padding: 0 .4rem; border-radius: .6rem; background: var(--track); color: var(--muted); }
+  /* bottom navigation */
+  .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: center; gap: var(--s2); padding: var(--s2) var(--s4) calc(var(--s2) + env(safe-area-inset-bottom));
+    background: var(--card); border-top: 1px solid var(--line); }
+  .tabs button { flex: 1; max-width: 22rem; min-height: 3rem; font-size: 1rem; border: 0; border-radius: .7rem; background: transparent; color: var(--muted); cursor: pointer; font-weight: 600; }
+  .tabs button[aria-pressed=true] { background: var(--accent); color: var(--accent-text); }
+  .tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
 <body>
+<div class="wrap">
 <header>
   <h1>foreman</h1>
-  <p>Claude usage of the software factory</p>
+  <p>Claude usage and performance of the software factory</p>
   <p id="who"></p>
 </header>
-<nav aria-label="Screen">
-  <button id="tab-usage" type="button" aria-pressed="true">Usage</button>
-  <button id="tab-perf" type="button" aria-pressed="false">Performance</button>
-</nav>
 <p id="err" role="alert"></p>
 <div id="view-usage">
+<div id="loading-usage" class="loading">Loading…</div>
 <section id="empty" hidden>
   <h2>No data yet</h2>
   <p>No usage has arrived yet. The factory pushes a record after each run to <code>POST /api/usage</code>, once it sends them and the secret <code>FOREMAN_INGEST_SECRET</code> is set. This page fills in by itself after that.</p>
 </section>
 <main id="main" hidden>
+<section class="card" id="u-filters" aria-label="Usage filters">
+  <h2>Filters</h2>
+  <div class="filters">
+    <div class="wide seg" id="u-range" role="group" aria-label="Date range"></div>
+    <label class="wide" id="u-custom" hidden>Custom range
+      <span class="filters" style="margin-top:0"><input type="date" id="u-from" aria-label="From date"><input type="date" id="u-to" aria-label="To date"></span></label>
+    <label>Agent<select id="u-agent"></select></label>
+    <label>App<select id="u-repo"></select></label>
+    <label class="wide">Ticket<input type="search" id="u-ticket" placeholder="e.g. KV-96" autocomplete="off" autocapitalize="characters"></label>
+    <label>Sort lists by<select id="u-sort"><option value="cost">Cost</option><option value="tokens">Tokens</option><option value="runs">Runs</option><option value="name">Name</option></select></label>
+    <div class="summary"><span class="note" id="u-count"></span><button type="button" class="btn link" id="u-reset">Reset filters</button></div>
+  </div>
+</section>
+<section class="nomatch" id="u-nomatch" hidden><h2>No runs match</h2><p>Nothing matches these filters. Widen the date range or reset the filters.</p></section>
+<div id="u-body">
 <section id="week">
-  <h2>This week <span id="week-start"></span></h2>
+  <h2>Totals <span id="week-start"></span></h2>
   <div class="kpis">
-    <div class="kpi"><b id="week-tokens"></b><span>tokens</span><span id="chg-tokens"></span></div>
-    <div class="kpi"><b id="week-cost"></b><span>estimated cost</span><span id="chg-cost"></span></div>
-    <div class="kpi"><b id="week-runs"></b><span>runs</span><span id="chg-runs"></span></div>
+    <div class="kpi"><b id="week-tokens"></b><span>tokens</span></div>
+    <div class="kpi"><b id="week-cost"></b><span>estimated cost</span></div>
+    <div class="kpi"><b id="week-runs"></b><span>runs</span></div>
   </div>
   <p class="note" id="week-split"></p>
-  <p class="note" id="week-cost-note">Cost is an API-equivalent estimate: you are on a subscription, so it is not what you pay. Change is against last week.</p>
+  <p class="note" id="week-cost-note">Cost is an API-equivalent estimate: you are on a subscription, so it is not what you pay.</p>
 </section>
+<section><h2>Tokens over time</h2><div id="trend"></div></section>
 <section><h2>By agent</h2><ul id="by-agent"></ul></section>
 <section><h2>By app</h2><ul id="by-repo"></ul></section>
-<section><h2>Most expensive tickets this week</h2><ul id="tickets"></ul></section>
-<section><h2>Wasted work this week</h2><div id="wasted"></div></section>
-<section><h2>Trend: last 8 weeks (tokens)</h2><div id="trend"></div></section>
+<section><h2>Tickets</h2><div id="tickets"></div></section>
+<section><h2>Wasted work</h2><div id="wasted"></div></section>
+</div>
 </main>
 <section id="plan-box"><h2>Plan usage</h2><div id="plan"></div></section>
 </div>
 <div id="view-perf" hidden>
+<div id="loading-perf" class="loading">Loading…</div>
 <section id="perf-empty" hidden>
   <h2>No data yet</h2>
   <p>No ticket records have arrived yet. The factory sends these records once a day, so this page fills in after that.</p>
 </section>
 <main id="perf" hidden>
+<section class="card" aria-label="Performance filters">
+  <h2>Filters</h2>
+  <div class="filters">
+    <div class="wide seg" id="p-range" role="group" aria-label="Date range"></div>
+    <label class="wide" id="p-custom" hidden>Custom range
+      <span class="filters" style="margin-top:0"><input type="date" id="p-from" aria-label="From date"><input type="date" id="p-to" aria-label="To date"></span></label>
+    <label>Project<select id="p-project"></select></label>
+    <label>Status<select id="p-status"></select></label>
+    <label>Origin<select id="p-origin-f"><option value="">All</option><option value="human">Human</option><option value="agent">Agent</option></select></label>
+    <label>Delivery<select id="p-delivery"><option value="">All</option><option value="autonomous">Autonomous</option><option value="human_involved">Human involved</option></select></label>
+    <div class="summary wide"><span class="note" id="p-count"></span><button type="button" class="btn link" id="p-reset">Reset filters</button></div>
+  </div>
+</section>
+<section class="nomatch" id="p-nomatch" hidden><h2>No tickets match</h2><p>Nothing matches these filters. Widen the date range or reset the filters.</p></section>
+<div id="p-body">
 <section><h2>Finished</h2>
   <div class="kpis two">
-    <div class="kpi"><b id="p-fin"></b><span>done this week</span><span id="p-fin-chg"></span></div>
+    <div class="kpi"><b id="p-fin"></b><span>done</span></div>
     <div class="kpi"><b id="p-fin-other"></b><span>canceled / duplicate</span></div>
   </div>
-  <div class="trend" id="p-fin-trend"></div>
-  <p class="note">Done tickets per week, last 8 weeks. Change is against last week.</p></section>
+  <div id="p-fin-trend"></div>
+  <p class="note">Done tickets over time, by completion date.</p></section>
 <section><h2>Without Koen</h2>
   <div class="kpi"><b id="p-auto"></b><span id="p-auto-note"></span></div>
-  <div class="trend" id="p-auto-trend"></div>
-  <p class="note">Share of finished tickets delivered autonomously, per week.</p>
+  <div id="p-auto-trend"></div>
+  <p class="note">Share of finished tickets delivered autonomously.</p>
   <ul id="p-human"></ul></section>
 <section><h2>Where ideas come from</h2>
   <p class="note" id="p-ideas-note"></p>
@@ -99,8 +175,8 @@
     <div class="kpi"><b id="p-lead-med"></b><span>median</span></div>
     <div class="kpi"><b id="p-lead-max"></b><span>slowest</span><span id="p-lead-link"></span></div>
   </div>
-  <div class="trend" id="p-lead-trend"></div>
-  <p class="note">Agent Ready to completed, median per week.</p></section>
+  <div id="p-lead-trend"></div>
+  <p class="note">Agent Ready to completed, median.</p></section>
 <section><h2>Fix rounds</h2>
   <div class="kpis"><div class="kpi"><b id="p-fix-avg"></b><span>average</span></div>
     <div class="kpi"><b id="p-fix-need"></b><span>needed a fix</span></div>
@@ -108,10 +184,18 @@
 <section><h2>Why Koen was needed</h2><ul id="p-esc"></ul></section>
 <section><h2>Failures</h2><p class="note" id="p-fail-note"></p><ul id="p-fail"></ul></section>
 <section><h2>Per project</h2><ul id="p-proj"></ul></section>
+<section><h2>Tickets</h2><div id="p-list"></div></section>
+</div>
 </main>
 </div>
+</div>
+<nav class="tabs" aria-label="Screen">
+  <button id="tab-usage" type="button" aria-pressed="true">Usage</button>
+  <button id="tab-perf" type="button" aria-pressed="false">Performance</button>
+</nav>
+<script src="/filters.js"></script>
 <script>
-const APP_VERSION = '3';
+const APP_VERSION = '4';
 // Browser errors go to /api/log (the Worker logs them as errors with source "client"). Only message, stack,
 // page path and app version are sent, never user data. Max 5 per page load.
 let reports = 0;
@@ -126,6 +210,8 @@ const report = (e) => {
 addEventListener('error', (ev) => report(ev.error || ev.message));
 addEventListener('unhandledrejection', (ev) => report(ev.reason));
 
+
+
 const $ = (id) => document.getElementById(id);
 const fail = (e) => { $('err').textContent = 'Cannot reach the server'; report(e); };
 async function api(path, opts) {
@@ -139,124 +225,234 @@ const usd = (n) => '$' + (n >= 100 ? Math.round(n) : n.toFixed(2));
 const pc = (x) => Math.round(x * 100) + '%';
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
 const meter = (share, cls) => { const m = el('div', null, 'meter' + (cls ? ' ' + cls : '')); const i = el('i'); i.style.width = Math.min(100, Math.round(share * 100)) + '%'; m.append(i); return m; };
-// Change against last week: more usage is shown red, less green; nothing when there was no last week.
-const chg = (id, x) => { const e = $(id); e.textContent = x == null ? '' : (x > 0 ? '+' : '') + pc(x) + ' vs last week'; e.className = x == null ? '' : x > 0 ? 'up' : 'down'; };
-function rows(id, list) {
-  const ul = $(id); ul.textContent = '';
-  if (!list.length) { ul.append(el('li', 'Nothing this week')); return; }
-  for (const r of list) {
-    const li = el('li'), top = el('div', null, 'row');
-    let name = el('span', r.name);
-    if (r.url) { name = el('a', r.name); name.href = r.url; name.target = '_blank'; name.rel = 'noopener'; }
-    top.append(name, el('span', `${tok(r.tokens)} · ${usd(r.cost)} · ${pc(r.share)}`));
-    li.append(top, meter(r.share), el('div', r.runs + (r.runs === 1 ? ' run' : ' runs'), 'note')); ul.append(li);
+const ago = (sec) => sec == null ? '–' : sec >= 86400 ? (sec / 86400).toFixed(1) + ' d' : sec >= 3600 ? (sec / 3600).toFixed(1) + ' h' : Math.round(sec / 60) + ' min';
+const issue = (t, text, url) => { const a = el('a', text || t); a.href = url || 'https://linear.app/koenv/issue/' + encodeURIComponent(t); a.target = '_blank'; a.rel = 'noopener'; return a; };
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+
+// ---- state: filters live in the address (?range=7d&agent=builder&p_project=foreman&view=performance) ----
+let state = Filters.parseState(location.search, location.hash);
+let runs = null, tickets = null; // rows from /api/runs and /api/tickets
+const saveState = () => history.replaceState(null, '', location.pathname + Filters.buildQuery(state));
+const showAll = { usage: false, perf: false };
+
+// SVG bar chart. points: [{start, ...}], val(point) -> number | null. A null value is drawn as a thin faded bar.
+function chart(id, trend, val, fmt, max) {
+  const box = $(id); box.textContent = '';
+  const pts = trend.points;
+  if (!pts.length) { box.append(el('p', 'No data in this range', 'note')); return; }
+  const W = 300, H = 100, n = pts.length, step = W / n, bw = Math.max(1, step * 0.7);
+  const m = max || Math.max(1e-9, ...pts.map((p) => val(p) || 0));
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('preserveAspectRatio', 'none'); svg.setAttribute('class', 'chart'); svg.setAttribute('role', 'img');
+  const label = `${fmt(Math.max(...pts.map((p) => val(p) || 0)))} peak, ${n} ${trend.daily ? 'days' : 'weeks'}`;
+  svg.setAttribute('aria-label', label);
+  pts.forEach((p, i) => {
+    const v = val(p), h = v == null ? 2 : Math.max(2, (v / m) * (H - 4));
+    const r = document.createElementNS(ns, 'rect');
+    r.setAttribute('x', i * step + (step - bw) / 2); r.setAttribute('width', bw); r.setAttribute('y', H - h); r.setAttribute('height', h); r.setAttribute('rx', Math.min(2, bw / 2));
+    r.setAttribute('class', 'bar' + (v == null ? ' none' : '') + (i === n - 1 ? ' last' : ''));
+    const t = document.createElementNS(ns, 'title'); t.textContent = (trend.daily ? 'Day ' : 'Week of ') + p.start + ': ' + (v == null ? 'no data' : fmt(v));
+    r.append(t); svg.append(r);
+  });
+  const axis = el('div', null, 'axis'); axis.append(el('span', pts[0].start), el('span', 'peak ' + fmt(Math.max(...pts.map((p) => val(p) || 0)))), el('span', pts[n - 1].start));
+  box.append(svg, axis);
+}
+
+// A sortable table inside its own scroll container. cols: [{label, key (sort key or null), num, cell(row) -> node|string}]
+function table(id, rowsList, cols, sortKey, dir, onSort, limitKey, limit) {
+  const box = $(id); box.textContent = '';
+  if (!rowsList.length) { box.append(el('p', 'Nothing in this range', 'note')); return; }
+  const wrap = el('div', null, 'tablewrap'), t = el('table'), head = el('tr');
+  for (const c of cols) {
+    const th = el('th', null, c.num ? 'num' : ''); th.scope = 'col';
+    if (c.key) {
+      const b = el('button', c.label + (sortKey === c.key ? (dir === 'asc' ? ' ▲' : ' ▼') : '')); b.type = 'button';
+      b.onclick = () => onSort(c.key); th.setAttribute('aria-sort', sortKey === c.key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'); th.append(b);
+    } else th.textContent = c.label;
+    head.append(th);
+  }
+  const thead = el('thead'); thead.append(head); const tb = el('tbody');
+  const shown = showAll[limitKey] ? rowsList : rowsList.slice(0, limit);
+  for (const r of shown) {
+    const tr = el('tr');
+    for (const c of cols) { const td = el('td', null, c.num ? 'num' : ''); const v = c.cell(r); td.append(v instanceof Node ? v : document.createTextNode(String(v))); tr.append(td); }
+    tb.append(tr);
+  }
+  t.append(thead, tb); wrap.append(t); box.append(wrap);
+  if (rowsList.length > limit) {
+    const b = el('button', showAll[limitKey] ? 'Show fewer' : `Show all ${rowsList.length}`, 'btn'); b.type = 'button';
+    b.onclick = () => { showAll[limitKey] = !showAll[limitKey]; renderAll(); }; box.append(b);
   }
 }
-function render(s) {
-  $('empty').hidden = !s.empty; $('main').hidden = s.empty;
+const sortBy = (key, which) => {
+  const f = which === 'usage' ? state.usage : state.perf;
+  if (f.sort === key) f.dir = f.dir === 'desc' ? 'asc' : 'desc'; else { f.sort = key; f.dir = key === 'name' || key === 'ticket' ? 'asc' : 'desc'; }
+  renderAll();
+};
+
+// ---- filter controls ----
+const RANGE_LABELS = { '7d': '7 days', '30d': '30 days', '90d': '90 days', all: 'All', custom: 'Custom' };
+function setupRange(boxId, f, customId) {
+  const box = $(boxId); box.textContent = '';
+  for (const r of Filters.RANGES) {
+    const b = el('button', RANGE_LABELS[r]); b.type = 'button'; b.setAttribute('aria-pressed', String(f().range === r));
+    b.onclick = () => { f().range = r; if (r !== 'custom') { f().from = ''; f().to = ''; } showAll.usage = showAll.perf = false; renderAll(); };
+    box.append(b);
+  }
+  $(customId).hidden = f().range !== 'custom';
+}
+function fillSelect(id, values, current, allLabel, labels) {
+  const s = $(id); s.textContent = '';
+  const list = current && !values.includes(current) ? [...values, current] : values;
+  const o = el('option', allLabel); o.value = ''; s.append(o);
+  for (const v of list) { const x = el('option', (labels && labels[v]) || v); x.value = v; s.append(x); }
+  s.value = current || '';
+}
+function bindFilter(id, f, key, evt) {
+  $(id).addEventListener(evt || 'change', (e) => { f()[key] = e.target.value.trim(); showAll.usage = showAll.perf = false; renderAll(); });
+}
+const U = () => state.usage, P = () => state.perf;
+bindFilter('u-agent', U, 'agent'); bindFilter('u-repo', U, 'repo'); bindFilter('u-ticket', U, 'ticket', 'input');
+bindFilter('u-from', U, 'from'); bindFilter('u-to', U, 'to');
+bindFilter('p-project', P, 'project'); bindFilter('p-status', P, 'status'); bindFilter('p-origin-f', P, 'origin'); bindFilter('p-delivery', P, 'delivery');
+bindFilter('p-from', P, 'from'); bindFilter('p-to', P, 'to');
+$('u-sort').addEventListener('change', (e) => sortBy(e.target.value, 'usage'));
+$('u-reset').onclick = () => { state.usage = { ...Filters.USAGE_DEFAULT }; renderAll(); };
+$('p-reset').onclick = () => { state.perf = { ...Filters.PERF_DEFAULT }; renderAll(); };
+// Typing in the ticket box re-renders everything except the box itself, so it keeps focus.
+
+function rowsList(id, list, empty) {
+  const ul = $(id); ul.textContent = '';
+  if (!list.length) { ul.append(el('li', empty || 'Nothing in this range')); return; }
+  for (const r of list) {
+    const li = el('li'), top = el('div', null, 'row');
+    top.append(el('span', r.name), el('span', `${tok(r.tokens)} · ${usd(r.cost)} · ${pc(r.share)}`));
+    li.append(top, meter(r.share), el('div', plural(r.runs, 'run', 'runs'), 'note')); ul.append(li);
+  }
+}
+function counts(id, list) {
+  const ul = $(id); ul.textContent = '';
+  if (!list.length) { ul.append(el('li', 'Nothing in this range')); return; }
+  for (const r of list) { const li = el('li', null, 'row'); li.append(el('span', r.name), el('span', String(r.count))); ul.append(li); }
+}
+
+function renderUsage() {
+  const f = state.usage, all = runs.rows;
+  $('loading-usage').hidden = true;
+  $('empty').hidden = !runs.empty; $('main').hidden = runs.empty;
   const plan = $('plan'); plan.textContent = '';
-  if (s.plan) {
-    const parts = [];
-    if (s.plan.session_pct != null) parts.push('Current session: ' + Math.round(s.plan.session_pct) + '% used');
-    if (s.plan.week_pct != null) parts.push('This week: ' + Math.round(s.plan.week_pct) + '% used');
-    for (const t of parts) plan.append(el('div', t));
-    plan.append(el('p', 'Latest value the factory reported, ' + new Date(s.plan.at).toLocaleString() + '.', 'note'));
+  const p = Filters.latestPlan(all);
+  if (p) {
+    for (const t of [p.session_pct != null && 'Current session: ' + Math.round(p.session_pct) + '% used', p.week_pct != null && 'This week: ' + Math.round(p.week_pct) + '% used']) if (t) plan.append(el('div', t));
+    plan.append(el('p', 'Latest value the factory reported, ' + new Date(p.at).toLocaleString() + '.', 'note'));
   } else {
     const a = el('a', 'Settings → Usage in Claude'); a.href = 'https://claude.ai/settings/usage'; a.target = '_blank'; a.rel = 'noopener';
     plan.append(el('span', 'The factory does not report the plan limits. See '), a, el('span', '.'));
   }
-  if (s.empty) return;
-  const w = s.this_week;
-  $('week-start').textContent = '(from ' + s.week_start + ')';
+  if (runs.empty) return;
+  setupRange('u-range', U, 'u-custom');
+  fillSelect('u-agent', Filters.distinct(all, (r) => r.agent), f.agent, 'All agents');
+  fillSelect('u-repo', Filters.distinct(all, (r) => r.repo || 'unknown'), f.repo, 'All apps');
+  if ($('u-ticket') !== document.activeElement) $('u-ticket').value = f.ticket;
+  $('u-from').value = f.from; $('u-to').value = f.to; $('u-sort').value = f.sort;
+  const rows = Filters.filterRuns(all, f), s = Filters.summarizeRuns(rows, f);
+  $('u-count').textContent = plural(rows.length, 'run', 'runs') + ' of ' + all.length + (runs.truncated ? ' (oldest runs not loaded)' : '');
+  $('u-nomatch').hidden = rows.length > 0; $('u-body').hidden = rows.length === 0;
+  if (!rows.length) return;
+  const w = s.total;
   $('week-tokens').textContent = tok(w.tokens); $('week-cost').textContent = usd(w.cost); $('week-runs').textContent = w.runs;
-  chg('chg-tokens', s.change.tokens); chg('chg-cost', s.change.cost); chg('chg-runs', s.change.runs);
   $('week-split').textContent = `Input ${tok(w.input)} · output ${tok(w.output)} · cache read ${tok(w.cache_read)} · cache write ${tok(w.cache_write)}`;
-  rows('by-agent', s.by_agent); rows('by-repo', s.by_repo); rows('tickets', s.tickets);
+  chart('trend', s.trend, (x) => x.tokens, tok);
+  rowsList('by-agent', s.by_agent); rowsList('by-repo', s.by_repo);
+  table('tickets', s.tickets, [
+    { label: 'Ticket', key: 'name', cell: (t) => issue(t.name, null, t.url) },
+    { label: 'Tokens', key: 'tokens', num: true, cell: (t) => tok(t.tokens) },
+    { label: 'Cost', key: 'cost', num: true, cell: (t) => usd(t.cost) },
+    { label: 'Runs', key: 'runs', num: true, cell: (t) => t.runs },
+  ], f.sort, f.dir, (k) => sortBy(k, 'usage'), 'usage', 10);
+  if (!s.tickets.length) $('tickets').textContent = 'No ticket-linked runs in this range';
   const x = s.wasted, wd = $('wasted'); wd.textContent = '';
-  wd.append(el('div', `${tok(x.tokens)} tokens · ${usd(x.cost)} · ${pc(x.share)} of the week's tokens`), meter(x.share, 'waste'),
+  wd.append(el('div', `${tok(x.tokens)} tokens · ${usd(x.cost)} · ${pc(x.share)} of the tokens`), meter(x.share, 'waste'),
     el('div', `Rounds that changed nothing: ${x.no_change.runs} (${tok(x.no_change.tokens)} tokens)`, 'note'),
     el('div', `Failed runs: ${x.failed.runs} (${tok(x.failed.tokens)} tokens)`, 'note'),
     el('div', `${x.runs} of ${w.runs} runs (${pc(x.runs_share)})`, 'note'));
-  const tr = $('trend'); tr.textContent = '';
-  const max = Math.max(1, ...s.trend.map((t) => t.tokens));
-  for (const t of s.trend) {
-    const c = el('div', null, 'col'), b = el('div', null, 'bar');
-    b.style.height = Math.round((t.tokens / max) * 85) + '%'; b.title = `Week of ${t.week_start}: ${tok(t.tokens)} tokens, ${usd(t.cost)}, ${t.runs} runs`;
-    c.append(el('span', tok(t.tokens)), b, el('span', t.week_start.slice(5)));
-    tr.append(c);
-  }
 }
-const ago = (sec) => sec == null ? '–' : sec >= 86400 ? (sec / 86400).toFixed(1) + ' d' : sec >= 3600 ? (sec / 3600).toFixed(1) + ' h' : Math.round(sec / 60) + ' min';
-const issue = (t, text) => { const a = el('a', text || t); a.href = 'https://linear.app/koenv/issue/' + encodeURIComponent(t); a.target = '_blank'; a.rel = 'noopener'; return a; };
-function counts(id, list) {
-  const ul = $(id); ul.textContent = '';
-  if (!list.length) { ul.append(el('li', 'Nothing this week')); return; }
-  for (const r of list) { const li = el('li', null, 'row'); li.append(el('span', r.name), el('span', String(r.count))); ul.append(li); }
-}
-// Bars for 8 weeks; value null means no data that week (a thin bar, no label).
-function bars(id, weeks, val, fmt, max) {
-  const tr = $(id); tr.textContent = ''; tr.id = id; tr.className = 'trend';
-  const m = max || Math.max(1, ...weeks.map((w) => val(w) || 0));
-  for (const w of weeks) {
-    const v = val(w), c = el('div', null, 'col'), b = el('div', null, 'bar');
-    b.style.height = Math.round(((v || 0) / m) * 85) + '%'; b.title = 'Week of ' + w.week_start + ': ' + (v == null ? 'no data' : fmt(v));
-    c.append(el('span', v == null ? '' : fmt(v)), b, el('span', w.week_start.slice(5)));
-    tr.append(c);
-  }
-}
-function renderPerf(s) {
-  $('perf-empty').hidden = !s.empty; $('perf').hidden = s.empty;
-  if (s.empty) return;
-  const f = s.finished;
-  $('p-fin').textContent = f.this_week; $('p-fin-other').textContent = f.canceled + ' / ' + f.duplicate;
-  chg('p-fin-chg', f.change); $('p-fin-chg').className = f.change == null ? '' : f.change < 0 ? 'up' : 'down';
-  bars('p-fin-trend', f.trend, (w) => w.count, String);
+
+const COLS = [
+  { label: 'Ticket', key: 'ticket', cell: (t) => { const d = el('div'); d.append(issue(t.ticket, null, t.url)); if (t.title) d.append(el('div', t.title, 'title note')); return d; } },
+  { label: 'Status', cell: (t) => t.status },
+  { label: 'Lead time', key: 'lead', num: true, cell: (t) => ago(t.lead_time_seconds) },
+  { label: 'Fix rounds', key: 'fix', num: true, cell: (t) => t.fix_rounds },
+  { label: 'Closed', key: 'completed', num: true, cell: (t) => (t.completed_at || t.created_at || '').slice(0, 10) },
+];
+function renderPerf() {
+  const f = state.perf, all = tickets.rows;
+  $('loading-perf').hidden = true;
+  $('perf-empty').hidden = !tickets.empty; $('perf').hidden = tickets.empty;
+  if (tickets.empty) return;
+  setupRange('p-range', P, 'p-custom');
+  fillSelect('p-project', Filters.distinct(all, (r) => r.project || 'unknown'), f.project, 'All projects');
+  fillSelect('p-status', Filters.distinct(all, (r) => r.status), f.status, 'All statuses');
+  $('p-origin-f').value = f.origin; $('p-delivery').value = f.delivery; $('p-from').value = f.from; $('p-to').value = f.to;
+  const rows = Filters.filterTickets(all, f), s = Filters.summarizeTickets(rows, f);
+  $('p-count').textContent = plural(rows.length, 'ticket', 'tickets') + ' of ' + all.length + (tickets.truncated ? ' (oldest not loaded)' : '');
+  $('p-nomatch').hidden = rows.length > 0; $('p-body').hidden = rows.length === 0;
+  if (!rows.length) return;
+  $('p-fin').textContent = s.finished.done; $('p-fin-other').textContent = s.finished.canceled + ' / ' + s.finished.duplicate;
+  chart('p-fin-trend', s.trend, (p) => p.count, String);
   const k = s.without_koen;
   $('p-auto').textContent = k.share == null ? '–' : pc(k.share);
   $('p-auto-note').textContent = `${k.autonomous} of ${k.with_delivery} finished tickets with a delivery value`;
-  bars('p-auto-trend', k.trend, (w) => w.share, pc, 1);
+  chart('p-auto-trend', s.trend, (p) => p.share, pc, 1);
   const hu = $('p-human'); hu.textContent = '';
-  if (!k.human_involved.length) hu.append(el('li', 'No human involved tickets'));
-  for (const t of k.human_involved) {
+  if (!s.human_involved.length) hu.append(el('li', 'No human involved tickets'));
+  for (const t of s.human_involved) {
     const li = el('li'), top = el('div', null, 'row');
-    top.append(issue(t.ticket, t.ticket + (t.title ? ' ' + t.title : '')));
+    top.append(issue(t.ticket, t.ticket + (t.title ? ' ' + t.title : ''), t.url));
     li.append(top, el('div', t.categories.length ? t.categories.join(', ') : 'no category', 'note')); hu.append(li);
   }
-  $('p-ideas-note').textContent = s.ideas.created + (s.ideas.created === 1 ? ' ticket' : ' tickets') + ' created this week';
-  counts('p-origin', s.ideas.by_origin); counts('p-source', s.ideas.by_source);
+  $('p-ideas-note').textContent = plural(rows.length, 'ticket', 'tickets') + ' in this selection';
+  counts('p-origin', s.by_origin); counts('p-source', s.by_source);
   const l = s.lead_time;
   $('p-lead-med').textContent = ago(l.median_seconds); $('p-lead-max').textContent = ago(l.slowest && l.slowest.seconds);
   const ll = $('p-lead-link'); ll.textContent = ''; if (l.slowest) ll.append(issue(l.slowest.ticket));
-  bars('p-lead-trend', l.trend, (w) => w.median_seconds, ago);
+  chart('p-lead-trend', s.trend, (p) => p.median_seconds, ago);
   const x = s.fix_rounds;
   $('p-fix-avg').textContent = x.average == null ? '–' : x.average.toFixed(1);
   $('p-fix-need').textContent = `${x.needed_fix}/${x.finished}`; $('p-fix-limit').textContent = `${x.limit_hit}/${x.finished}`;
   counts('p-esc', s.escalations);
-  $('p-fail-note').textContent = s.failures.runs + (s.failures.runs === 1 ? ' failed run' : ' failed runs') + ' this week';
-  counts('p-fail', s.failures.top); counts('p-proj', s.by_project);
+  $('p-fail-note').textContent = plural(s.failed_runs, 'failed run', 'failed runs') + ' in this selection';
+  counts('p-fail', s.failures); counts('p-proj', s.by_project);
+  table('p-list', s.list, COLS, f.sort, f.dir, (key) => sortBy(key, 'perf'), 'perf', 15);
 }
-// Switch between the two screens; the choice is kept in the address (#performance).
-let perfLoaded = false;
-async function show(name) {
-  const perf = name === 'performance';
+
+function renderAll() {
+  saveState();
+  const perf = state.view === 'performance';
   $('view-usage').hidden = perf; $('view-perf').hidden = !perf;
   $('tab-usage').setAttribute('aria-pressed', String(!perf)); $('tab-perf').setAttribute('aria-pressed', String(perf));
-  history.replaceState(null, '', perf ? '#performance' : location.pathname);
-  if (perf && !perfLoaded) {
-    try { renderPerf(await api('/api/insights')); perfLoaded = true; $('err').textContent = ''; } catch (e) { fail(e); }
-  }
+  if (runs) renderUsage();
+  if (tickets) renderPerf();
 }
+async function loadUsage() {
+  try { runs = await api('/api/runs'); $('err').textContent = ''; renderAll(); } catch (e) { $('loading-usage').hidden = true; fail(e); }
+}
+async function loadPerf() {
+  try { tickets = await api('/api/tickets'); $('err').textContent = ''; renderAll(); } catch (e) { $('loading-perf').hidden = true; fail(e); }
+}
+function show(name) {
+  state.view = name; renderAll(); window.scrollTo(0, 0);
+  if (name === 'performance' && !tickets && !loadingPerf) { loadingPerf = true; loadPerf().finally(() => { loadingPerf = false; }); }
+}
+let loadingPerf = false;
 $('tab-usage').onclick = () => show('usage');
 $('tab-perf').onclick = () => show('performance');
-async function load() {
-  try {
-    const [s, me] = await Promise.all([api('/api/summary'), api('/api/me')]);
-    $('err').textContent = '';
-    $('who').textContent = me.email ? 'Signed in as ' + me.email : '';
-    render(s);
-  } catch (e) { fail(e); }
-}
-load().then(() => { if (location.hash === '#performance') show('performance'); });
+(async () => {
+  renderAll();
+  try { const me = await api('/api/me'); $('who').textContent = me.email ? 'Signed in as ' + me.email : ''; } catch (e) { fail(e); }
+  await loadUsage();
+  if (state.view === 'performance') show('performance');
+})();
 </script>
 </body>
 </html>

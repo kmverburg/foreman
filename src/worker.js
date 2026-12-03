@@ -161,6 +161,16 @@ async function summary(req, env) {
   return json(s);
 }
 
+// GET /api/runs and GET /api/tickets: the raw rows the page filters in the browser (behind Access, read-only).
+// Deliberately not below /api/usage or /api/ticket-records (those prefixes are public).
+const MAX_ROWS = 20000;
+async function rowsRoute(req, env, sql) {
+  if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+  const { results } = await (await db(env)).prepare(sql + ' LIMIT ' + (MAX_ROWS + 1)).all();
+  const truncated = results.length > MAX_ROWS;
+  return json({ rows: truncated ? results.slice(0, MAX_ROWS) : results, truncated, empty: results.length === 0 });
+}
+
 async function handle(req, env, route) {
   // The public Access exception for /api/usage also covers everything below it, so nothing may be served there.
   if (route.startsWith('/api/usage/')) return new Response('Not found', { status: 404 });
@@ -179,6 +189,8 @@ async function handle(req, env, route) {
   if (route === '/api/log') return clientLog(req, route);
   if (route === '/api/summary') return summary(req, env);
   if (route === '/api/insights') return insightsRoute(req, env);
+  if (route === '/api/runs') return rowsRoute(req, env, 'SELECT run_url, agent, ticket, repo, outcome, model, time, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, plan_session_pct, plan_week_pct FROM usage ORDER BY time DESC');
+  if (route === '/api/tickets') return rowsRoute(req, env, 'SELECT * FROM ticket_records ORDER BY updated_at DESC');
   return items(req, env, route);
 }
 
